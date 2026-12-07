@@ -22,7 +22,7 @@ add(CAT, "wp-sql-injection", "ERROR",
     "placeholders for every value and identifier, or cast to int. esc_sql() only protects values inside "
     "quotes.",
     {"mode": "taint",
-     "options": TAINT_OPTIONS,
+     "options": {**TAINT_OPTIONS, **INTRAFILE},
      "pattern-sources": SRC_WEB + SRC_ATTRIBUTES,
      "pattern-sanitizers": SAN_SQL,
      "pattern-sinks": [
@@ -74,6 +74,22 @@ function legacy_lookup($conn, $pdo) {
     $stmt = $pdo->prepare('SELECT * FROM users WHERE name = ?');
     // ok: wp-sql-injection
     $stmt->execute([$_COOKIE['name']]);
+}
+class Repository {
+    public function handle(WP_REST_Request $request) {
+        $this->bySlug($request->get_param('slug'));
+        $this->byId((int) $request->get_param('id'));
+    }
+    private function bySlug($slug) {
+        global $wpdb;
+        // ruleid: wp-sql-injection
+        return $wpdb->get_row("SELECT * FROM {$wpdb->posts} WHERE post_name = '$slug'");
+    }
+    private function byId($id) {
+        global $wpdb;
+        // ok: wp-sql-injection
+        return $wpdb->get_row("SELECT * FROM {$wpdb->posts} WHERE ID = $id");
+    }
 }
 """, conf="HIGH", impact="HIGH",
     refs=["https://developer.wordpress.org/reference/classes/wpdb/prepare/"])
@@ -182,7 +198,7 @@ add(CAT, "laravel-sql-injection", "ERROR",
     "(orderBy/groupBy/where column). Use bindings (whereRaw('a = ?', [$v])) and map column names onto an "
     "allow-list.",
     {"mode": "taint",
-     "options": TAINT_OPTIONS,
+     "options": {**TAINT_OPTIONS, **INTRAFILE},
      "pattern-sources": SRC_WEB,
      "pattern-sanitizers": SAN_SQL,
      "pattern-sinks": [
@@ -244,6 +260,15 @@ class SearchController {
         Vacancy::query()->where(['city' => $request->input('city')])->get();
         // ok: laravel-sql-injection
         Vacancy::query()->where(function ($q) use ($request) { $q->where('a', $request->input('a')); })->get();
+    }
+}
+class ReportController {
+    public function index(Request $request) {
+        return $this->sorted($request->input('sort'));
+    }
+    private function sorted($column) {
+        // ruleid: laravel-sql-injection
+        return DB::select("SELECT * FROM reports ORDER BY $column");
     }
 }
 """, conf="HIGH", impact="HIGH")
@@ -313,7 +338,7 @@ add(CAT, "xss-reflected", "ERROR",
     "Request input is written to the HTML response without escaping (reflected XSS). Escape late, for "
     "the context: esc_html(), esc_attr(), esc_url(), wp_kses_post(), or e()/{{ }} in Laravel.",
     {"mode": "taint",
-     "options": TAINT_OPTIONS,
+     "options": {**TAINT_OPTIONS, **INTRAFILE},
      "pattern-sources": SRC_WEB,
      "pattern-sanitizers": SAN_XSS,
      "pattern-sinks": XSS_SINKS},
@@ -362,6 +387,36 @@ class SearchController {
         return response(view('search', ['q' => $request->query('q')]));
     }
 }
+class SettingsPage {
+    private $active_tab;
+    public function __construct() {
+        $this->active_tab = $_REQUEST['tab'] ?? 'general';
+    }
+    public function screen() {
+        $this->form($this->active_tab);
+        $this->form_escaped($this->active_tab);
+    }
+    private function form(string $current_tab) {
+        // ruleid: xss-reflected
+        echo '<input type="hidden" name="tab" value="' . $current_tab . '">';
+    }
+    private function form_escaped(string $current_tab) {
+        // ok: xss-reflected
+        echo '<input type="hidden" name="tab" value="' . esc_attr($current_tab) . '">';
+    }
+    private function term() {
+        return $_GET['s'] ?? '';
+    }
+    private function clean($value) {
+        return esc_html($value);
+    }
+    public function results() {
+        // ruleid: xss-reflected
+        echo '<h2>' . $this->term() . '</h2>';
+        // ok: xss-reflected
+        echo '<h2>' . $this->clean($this->term()) . '</h2>';
+    }
+}
 ?>
 <!-- ruleid: xss-reflected -->
 <input value="<?= $_GET['s'] ?>">
@@ -372,14 +427,15 @@ class SearchController {
 # --------------------------------------------------------------------------- #
 RETURN_HTML = EITHER(
     PS(P("return $X;"), R("$X", r"(?s).*<[a-zA-Z/!].*"), {"focus-metavariable": "$X"}),
-    PS(P("return $X;"), R("$X", r"(?i)^\$(html|output|markup|out|block_content|result)$"), {"focus-metavariable": "$X"}),
+    # Not $result: API clients and parsers return their data as $result.
+    PS(P("return $X;"), R("$X", r"(?i)^\$(html|output|markup|out|block_content)$"), {"focus-metavariable": "$X"}),
 )
 add(CAT, "xss-block-or-shortcode-attributes", "WARNING",
     "Block or shortcode attributes are output without escaping. Contributors (who lack unfiltered_html) "
     "control these attributes, and kses does not filter block attributes, so this is stored XSS that "
     "fires for editors and admins. Escape every attribute with esc_html/esc_attr/esc_url when rendering.",
     {"mode": "taint",
-     "options": TAINT_OPTIONS,
+     "options": {**TAINT_OPTIONS, **INTRAFILE},
      "pattern-sources": SRC_ATTRIBUTES,
      "pattern-sanitizers": SAN_XSS,
      "pattern-sinks": [P("echo ...;"), P("printf(...)"), P("print($X)"), RETURN_HTML]},
@@ -422,6 +478,17 @@ function wrapper($attributes, $content) {
     // ok: xss-block-or-shortcode-attributes
     return '<div ' . get_block_wrapper_attributes() . '>' . $content . '</div>';
 }
+function render_teaser($attributes) {
+    return teaser_title($attributes['title']) . teaser_label($attributes['label']);
+}
+function teaser_title($title) {
+    // ruleid: xss-block-or-shortcode-attributes
+    return '<h3>' . $title . '</h3>';
+}
+function teaser_label($label) {
+    // ok: xss-block-or-shortcode-attributes
+    return '<span>' . esc_html($label) . '</span>';
+}
 """)
 
 # --------------------------------------------------------------------------- #
@@ -430,7 +497,7 @@ add(CAT, "xss-remote-api-data", "WARNING",
     "misbehaving upstream (case system, ATS feed, agenda, Regicare, ...) becomes stored XSS on this site. "
     "Escape remote data like user input; use wp_kses_post() only for intended rich text.",
     {"mode": "taint",
-     "options": TAINT_OPTIONS,
+     "options": {**TAINT_OPTIONS, **INTRAFILE},
      "pattern-sources": SRC_REMOTE,
      "pattern-sanitizers": SAN_XSS,
      "pattern-sinks": [P("echo ...;"), P("printf(...)"), P("print($X)"), RETURN_HTML]},
@@ -469,6 +536,31 @@ class AgendaBlock {
         echo '<h2>' . $title . '</h2>';
     }
 }
+class ApiClient {
+    public function fetch($url) {
+        $result = json_decode(wp_remote_retrieve_body(wp_remote_get($url)), true);
+        // ok: xss-remote-api-data
+        return $result;
+    }
+    private function parseHeaders($raw) {
+        $result = [];
+        foreach (explode("\\n", $raw) as $line) {
+            $result[] = trim($line);
+        }
+        // ok: xss-remote-api-data
+        return $result;
+    }
+    public function headers($ch) {
+        return $this->parseHeaders(curl_exec($ch));
+    }
+    public function renderTitle($url) {
+        $this->title($this->fetch($url));
+    }
+    private function title($item) {
+        // ruleid: xss-remote-api-data
+        echo '<h2>' . $item['title'] . '</h2>';
+    }
+}
 """, conf="MEDIUM")
 
 # --------------------------------------------------------------------------- #
@@ -476,6 +568,7 @@ add(CAT, "wp-add-query-arg-xss", "WARNING",
     "add_query_arg()/remove_query_arg() without an explicit URL builds on the current REQUEST_URI and do "
     "not escape it. Echoing the result unescaped is a well-known reflected XSS. Wrap it in esc_url().",
     {"mode": "taint",
+     "options": INTRAFILE,
      "pattern-sources": [
          PS(P("add_query_arg($K, $V)"), {"pattern-not": "add_query_arg([...], $V)"}),
          P("add_query_arg([...])"),
@@ -503,6 +596,15 @@ echo '<a href="' . remove_query_arg('filter', home_url('/vacatures/')) . '">Rese
 $redirect = add_query_arg('updated', 1);
 // ok: wp-add-query-arg-xss
 wp_safe_redirect($redirect);
+function pagination_url() {
+    return add_query_arg('paged', 2);
+}
+function pagination() {
+    // ruleid: wp-add-query-arg-xss
+    echo '<a href="' . pagination_url() . '">Next</a>';
+    // ok: wp-add-query-arg-xss
+    echo '<a href="' . esc_url(pagination_url()) . '">Next</a>';
+}
 """, conf="HIGH", refs=["https://make.wordpress.org/plugins/2015/04/20/fixing-add_query_arg-and-remove_query_arg-usage/"])
 
 # --------------------------------------------------------------------------- #
@@ -514,7 +616,7 @@ add(CAT, "wp-add-query-arg-unencoded-input", "WARNING",
     "filters. sanitize_text_field() does not help. Encode with rawurlencode()/urlencode_deep(), or "
     "validate against a strict pattern.",
     {"mode": "taint",
-     "options": TAINT_OPTIONS,
+     "options": {**TAINT_OPTIONS, **INTRAFILE},
      "pattern-sources": SRC_WEB + SRC_ATTRIBUTES,
      "pattern-sanitizers": SAN_NUM + [FN("urlencode", "rawurlencode", "urlencode_deep", "rawurlencode_deep",
                                          "sanitize_title", "sanitize_key", "http_build_query", "sanitize_email",
@@ -554,6 +656,29 @@ function zaak() {
 function search_link($attributes) {
     // ruleid: wp-add-query-arg-unencoded-input
     return add_query_arg('category', $attributes['category'], home_url('/zoeken/'));
+}
+class ZaakController {
+    public function handle() {
+        $identification = get_query_var('zaak_identification');
+        $this->validateZaak($identification);
+        $this->validateZaak(rawurlencode($identification));
+    }
+    private function validateZaak($zaakIdentification) {
+        $filter = new ZakenFilter();
+        // ruleid: wp-add-query-arg-unencoded-input
+        $filter->add('identificatie', $zaakIdentification);
+        $filter->byBsn(resolve('digid.current_user_bsn'));
+    }
+    private function zaaktypeUrls(array $attributes) {
+        return array_map(fn ($zaaktype) => $zaaktype->url, $this->client->zaaktypen()->all());
+    }
+    public function block(array $attributes) {
+        $filter = new ZakenFilter();
+        foreach ($this->zaaktypeUrls($attributes) as $zaaktype) {
+            // ok: wp-add-query-arg-unencoded-input
+            $filter->add('zaaktype', $zaaktype);
+        }
+    }
 }
 """, impact="HIGH")
 
@@ -1041,7 +1166,7 @@ add(CAT, "command-injection", "ERROR",
     "a Process command string): remote code execution. Avoid the shell, pass arguments as an array "
     "(Symfony Process), or wrap every argument in escapeshellarg().",
     {"mode": "taint",
-     "options": TAINT_OPTIONS,
+     "options": {**TAINT_OPTIONS, **INTRAFILE},
      "pattern-sources": SRC_WEB + SRC_ATTRIBUTES,
      "pattern-sanitizers": SAN_NUM + [FN("escapeshellarg", "escapeshellcmd")],
      "pattern-sinks": [
@@ -1090,6 +1215,16 @@ class ConvertController {
         $p = new Process('convert ' . $request->input('name'));
         // ok: command-injection
         $p = new Process(['convert', $request->input('name'), 'out.png']);
+    }
+}
+class Thumbnailer {
+    public function handle() {
+        $this->convert($_POST['file']);
+        $this->convert(escapeshellarg($_POST['file']));
+    }
+    private function convert($file) {
+        // ruleid: command-injection
+        exec('convert ' . $file . ' thumb.png');
     }
 }
 """, conf="HIGH", impact="HIGH")
@@ -1297,6 +1432,7 @@ add(CAT, "extract-user-input", "ERROR",
     "extract() on request data lets the caller create or overwrite arbitrary local variables (e.g. "
     "$is_admin, $file, $sql). Read the specific keys you need instead.",
     {"mode": "taint",
+     "options": INTRAFILE,
      "pattern-sources": SRC_WEB,
      "pattern-sinks": [FOCUS("extract($X, ...)", "$X")]},
     "A03", "CWE-621: Variable Extraction Error",
@@ -1324,6 +1460,15 @@ function view_partial($file, $data) {
     // ok: extract-user-input
     extract(compact('file'));
     include $file;
+}
+class Shortcode {
+    private function input() {
+        return $_GET;
+    }
+    public function render() {
+        // ruleid: extract-user-input
+        extract($this->input());
+    }
 }
 """, conf="HIGH")
 
@@ -1388,7 +1533,7 @@ add(CAT, "mail-header-injection", "WARNING",
     "headers (Bcc spam relay), and the 5th mail() parameter allows sendmail option injection. Validate "
     "addresses with is_email()/sanitize_email() and build headers from fixed strings.",
     {"mode": "taint",
-     "options": TAINT_OPTIONS,
+     "options": {**TAINT_OPTIONS, **INTRAFILE},
      "pattern-sources": SRC_WEB,
      "pattern-sanitizers": SAN_NUM + [FN("sanitize_email", "sanitize_text_field", "is_email", "sanitize_title", "sanitize_key", "esc_html", "esc_attr"),
          # Validated address or a fallback: is_email($x) ? $x : ''
@@ -1436,6 +1581,16 @@ class ContactController {
         wp_mail($this->to, 'Contact', 'x', 'Reply-To: ' . (is_email($other) ? $from : ''));
     }
 }
+class Contact {
+    public function submit() {
+        $this->notify($_POST['email']);
+        $this->notify(sanitize_email($_POST['email']));
+    }
+    private function notify($from) {
+        // ruleid: mail-header-injection
+        wp_mail(get_option('admin_email'), 'Contact', 'Hi', ['Reply-To: ' . $from]);
+    }
+}
 """)
 
 # --------------------------------------------------------------------------- #
@@ -1444,6 +1599,7 @@ add(CAT, "include-from-filter-or-option", "INFO",
     "influence that value controls which PHP file executes, and a non-path value (e.g. a WP_Post) "
     "breaks. Restrict to known files under the plugin directory.",
     {"mode": "taint",
+     "options": INTRAFILE,
      "pattern-sources": [
          PS(P("apply_filters($H, ...)"), R("$H", r"""^(?!['"]template_include['"]).*""")),
          FN("get_option", "get_post_meta", "get_user_meta", "get_theme_mod", "get_field", "get_term_meta"),
@@ -1480,4 +1636,14 @@ $resolved = apply_filters('template_include', get_page_template());
 include $resolved;
 // ok: include-from-filter-or-option
 require_once __DIR__ . '/vendor/autoload.php';
+class Views {
+    private function load($file) {
+        // ruleid: include-from-filter-or-option
+        include $file;
+    }
+    public function render() {
+        $this->load(get_option('myplugin_template'));
+        $this->load(__DIR__ . '/views/default.php');
+    }
+}
 """, sub="audit", conf="LOW")

@@ -31,7 +31,26 @@ for d in a*/; do opengrep test "$d"; done    # run every fixture
 
 ## Limits
 
-- Taint is intra-file: flows across files are missed.
+- Taint does not cross files. The rules marked *intra-file* in [RULES.md](RULES.md) follow it across
+  functions within a file (getters, helpers the input is passed to, return values); the others only
+  within one function.
+- opengrep resolves a plain `update_post_meta()` call inside a class that has its own
+  `update_post_meta()` method (a hook callback) to that method. Findings whose trace goes through
+  such a call are false positives. Run with `--dataflow-traces` to see the trace.
 - Sanitizers and nonce/capability checks are recognised by name, in the same function.
 - JS rules skip built bundles (`public/**/*.js`, `htmx*.js`).
 - Business-logic flaws (IDOR, trusted hidden fields) need a human.
+
+## Tuning log
+
+- 2026-12-07: 18 taint rules follow flows across functions within a file (`taint_intrafile`). On 85
+  Yard packages and plugins this found 13 more flows and removed 3 false positives. The new flows
+  include the ubeeo-ats SSO login (`wp_set_auth_cookie` with a user from the token),
+  the zaak identificatie that reaches the ZGW filter in a helper, and documents written to a
+  file named by a query var in plugin-owc-mijn-services. The rules that time out on recursive REST
+  controllers, and `wp-state-change-without-nonce-or-capability`, are not changed (see
+  `tools/common.py`).
+- 2026-12-07: `wp-privilege-escalation-via-input` accepts a class-constant prefix
+  (`self::PREFIX . $id`) and a hashed key (`md5($id)`) as safe. `path-traversal` treats
+  `finfo_buffer()`/`finfo_file()`/`mime_content_type()` output as safe. The XSS rules no longer
+  treat `return $result;` as returning HTML.

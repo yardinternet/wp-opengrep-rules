@@ -107,6 +107,23 @@ OWASP = {
 
 TAINT_OPTIONS = {"taint_assume_safe_numbers": True, "taint_assume_safe_booleans": True}
 
+# Cross-function taint inside one file (opengrep `taint_intrafile`): a value read by a getter
+# ($this->term() returning $_GET['s']) reaches a sink in the caller, request data passed to a helper
+# reaches the sink inside it, and a helper that escapes its argument is seen as escaping. Flows
+# across files are still not followed.
+#
+# Left off on purpose:
+# - wp-state-change-without-nonce-or-capability: it asks whether the function holding the write
+#   checks a nonce/capability, so a write in a helper of a checked handler would be reported.
+# - ssrf, ssrf-from-stored-url, code-injection, wp-sql-injection-in-prepare,
+#   wp-query-visibility-from-input: they time out on mutually recursive REST controllers
+#   (prepare_item_for_response <-> prepare_location_for_response with $request passed along).
+#
+# Engine limit: an unqualified call foo() inside a class that has a method foo() is analysed as a
+# call to that method. WordPress hook callbacks are often named after their hook
+# (Importer::update_post_meta), so a flow "into" such a method can be wrong: check the trace.
+INTRAFILE = {"taint_intrafile": True}
+
 PATHS = {
     "exclude": [
         "**/vendor/**",

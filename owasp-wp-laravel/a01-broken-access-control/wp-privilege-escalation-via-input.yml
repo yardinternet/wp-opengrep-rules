@@ -21,6 +21,8 @@ rules:
         - '**/__tests__/**'
         - '**/*.test.*'
         - '**/*.spec.*'
+    options:
+      taint_intrafile: true
     pattern-sources:
       - pattern: '$_GET'
       - pattern: '$_POST'
@@ -78,6 +80,16 @@ rules:
           - metavariable-regex:
               metavariable: '$A'
               regex: '^[''"][A-Za-z0-9_\-]{3,}[''"]$'
+      - patterns:
+          - pattern: '$A . $B'
+          - metavariable-regex:
+              metavariable: '$A'
+              regex: '^(self|static|\\?[A-Za-z_][\w\\]*)::[A-Z][A-Z0-9_]*\b'
+      - patterns:
+          - pattern: '$FN(...)'
+          - metavariable-regex:
+              metavariable: '$FN'
+              regex: '^\\?(md5|sha1|hash|hash_hmac|wp_hash)$'
     pattern-sinks:
       - patterns:
           - pattern: '$FN($K, ...)'

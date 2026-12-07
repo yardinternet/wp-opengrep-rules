@@ -40,3 +40,12 @@ class WizardController {
         $wizard = unserialize($request->input('wizard'));
     }
 }
+class SessionStore {
+    public function restore() {
+        return $this->decode($_COOKIE['myplugin_session'] ?? '');
+    }
+    private function decode($payload) {
+        // ruleid: php-object-injection
+        return maybe_unserialize(base64_decode($payload));
+    }
+}

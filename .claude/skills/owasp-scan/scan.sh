@@ -36,7 +36,8 @@ RULES="$(cd "$(dirname "$SELF")/../../../owasp-wp-laravel" && pwd -P)"
 
 [ -n "$OUT" ] || OUT="$(mktemp -t owasp-scan).json"
 
-args=(--config "$RULES" --json-output="$OUT" --quiet)
+# --dataflow-traces puts the source -> sink path (across functions for intra-file rules) in the JSON.
+args=(--config "$RULES" --json-output="$OUT" --dataflow-traces --quiet)
 for sev in $SEVERITY; do args+=(--severity "$sev"); done
 for ex in vendor vendor-prefixed node_modules tests __tests__ Dependencies wp-content build dist \
           '*.min.js' '*.sarif'; do

@@ -58,6 +58,8 @@ def write_catalogue(rules):
             cur = r["cat"]
             lines.append(f"| **{cur}** | | | | |")
         kind = "taint" if r["body"].get("mode") == "taint" else ("regex" if "generic" in r["langs"] else "structural")
+        if r["body"].get("options", {}).get("taint_intrafile"):
+            kind += " (intra-file)"
         if "javascript" in r["langs"]:
             kind += " (JS/TS)"
         ow = " / ".join(o.split(" - ")[0] for o in OWASP[r["owasp"]])

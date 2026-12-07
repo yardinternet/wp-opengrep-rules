@@ -30,8 +30,13 @@ If opengrep is missing, tell the user and link https://github.com/opengrep/openg
 For every ERROR and WARNING finding (and INFO when asked):
 
 1. Open the file around the reported line, and follow the value back to where it comes from and
-   forward to where it is used. Taint rules are intra-file: check callers in other files when the
-   source or the check might live there.
+   forward to where it is used. For a taint finding, `extra.dataflow_trace` in the JSON gives the
+   path from source to sink; for rules marked *intra-file* in `RULES.md` it can run through other
+   functions of the same file (a getter, a helper the input is passed to). No rule follows calls
+   into other files: check callers there when the source or the check might live there.
+   A trace that enters a method with the same name as a global WordPress function (a hook callback
+   such as `Importer::update_post_meta`) through a plain `update_post_meta(...)` call is an engine
+   error: that call is the WordPress function, so the finding is a false positive.
 2. Read the rule's `message` (in the JSON, or `owasp-wp-laravel/<category>/<rule>.yml`) for what it
    is meant to catch.
 3. Classify it:

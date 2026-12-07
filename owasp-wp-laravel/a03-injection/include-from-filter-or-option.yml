@@ -21,6 +21,8 @@ rules:
         - '**/__tests__/**'
         - '**/*.test.*'
         - '**/*.spec.*'
+    options:
+      taint_intrafile: true
     pattern-sources:
       - patterns:
           - pattern: 'apply_filters($H, ...)'

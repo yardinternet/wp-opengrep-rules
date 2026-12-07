@@ -23,3 +23,12 @@ function view_partial($file, $data) {
     extract(compact('file'));
     include $file;
 }
+class Shortcode {
+    private function input() {
+        return $_GET;
+    }
+    public function render() {
+        // ruleid: extract-user-input
+        extract($this->input());
+    }
+}

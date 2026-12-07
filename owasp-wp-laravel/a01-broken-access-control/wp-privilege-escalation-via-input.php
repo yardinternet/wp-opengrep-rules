@@ -39,6 +39,33 @@ function register_member() {
         'role' => 'subscriber',
     ]);
 }
+class ApplicantSso {
+    public function login() {
+        $data = json_decode($this->decrypt($this->tokenFromUrl()), true);
+        $user_id = email_exists($data['email']);
+        // ruleid: wp-privilege-escalation-via-input
+        wp_set_auth_cookie($user_id);
+    }
+    private function tokenFromUrl() {
+        return $_GET['ats_token'] ?? '';
+    }
+}
+class DismissableNotice {
+    const STATE_OPTION = 'myplugin-notice';
+    public static function dismiss() {
+        check_ajax_referer('dismiss', 'nonce');
+        self::remember(sanitize_text_field($_POST['option_name']), (int) $_POST['days']);
+        self::rememberRaw($_POST['option_name']);
+    }
+    private static function remember($id, $timeout) {
+        // ok: wp-privilege-escalation-via-input
+        update_site_option(self::STATE_OPTION . '-' . md5($id), $timeout);
+    }
+    private static function rememberRaw($id) {
+        // ruleid: wp-privilege-escalation-via-input
+        update_site_option($id, time());
+    }
+}
 class ImpersonateController {
     public function __invoke(Request $request) {
         // ruleid: wp-privilege-escalation-via-input

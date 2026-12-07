@@ -24,3 +24,13 @@ $resolved = apply_filters('template_include', get_page_template());
 include $resolved;
 // ok: include-from-filter-or-option
 require_once __DIR__ . '/vendor/autoload.php';
+class Views {
+    private function load($file) {
+        // ruleid: include-from-filter-or-option
+        include $file;
+    }
+    public function render() {
+        $this->load(get_option('myplugin_template'));
+        $this->load(__DIR__ . '/views/default.php');
+    }
+}

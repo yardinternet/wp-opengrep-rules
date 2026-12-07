@@ -38,3 +38,13 @@ class ConvertController {
         $p = new Process(['convert', $request->input('name'), 'out.png']);
     }
 }
+class Thumbnailer {
+    public function handle() {
+        $this->convert($_POST['file']);
+        $this->convert(escapeshellarg($_POST['file']));
+    }
+    private function convert($file) {
+        // ruleid: command-injection
+        exec('convert ' . $file . ' thumb.png');
+    }
+}

@@ -36,3 +36,14 @@ function wrapper($attributes, $content) {
     // ok: xss-block-or-shortcode-attributes
     return '<div ' . get_block_wrapper_attributes() . '>' . $content . '</div>';
 }
+function render_teaser($attributes) {
+    return teaser_title($attributes['title']) . teaser_label($attributes['label']);
+}
+function teaser_title($title) {
+    // ruleid: xss-block-or-shortcode-attributes
+    return '<h3>' . $title . '</h3>';
+}
+function teaser_label($label) {
+    // ok: xss-block-or-shortcode-attributes
+    return '<span>' . esc_html($label) . '</span>';
+}

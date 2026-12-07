@@ -42,3 +42,19 @@ function legacy_lookup($conn, $pdo) {
     // ok: wp-sql-injection
     $stmt->execute([$_COOKIE['name']]);
 }
+class Repository {
+    public function handle(WP_REST_Request $request) {
+        $this->bySlug($request->get_param('slug'));
+        $this->byId((int) $request->get_param('id'));
+    }
+    private function bySlug($slug) {
+        global $wpdb;
+        // ruleid: wp-sql-injection
+        return $wpdb->get_row("SELECT * FROM {$wpdb->posts} WHERE post_name = '$slug'");
+    }
+    private function byId($id) {
+        global $wpdb;
+        // ok: wp-sql-injection
+        return $wpdb->get_row("SELECT * FROM {$wpdb->posts} WHERE ID = $id");
+    }
+}

@@ -39,3 +39,14 @@ function log_submission(WP_REST_Request $request) {
     // ruleid: mass-assignment
     $wpdb->insert($wpdb->prefix . 'owc_submissions', $request->get_json_params());
 }
+class Profile {
+    public function save() {
+        $this->store($_POST);
+        $this->store(wp_array_slice_assoc($_POST, ['first_name', 'last_name']));
+    }
+    private function store(array $data) {
+        $data['ID'] = get_current_user_id();
+        // ruleid: mass-assignment
+        wp_update_user($data);
+    }
+}

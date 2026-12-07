@@ -24,6 +24,7 @@ rules:
     options:
       taint_assume_safe_numbers: true
       taint_assume_safe_booleans: true
+      taint_intrafile: true
     pattern-sources:
       - pattern: '$_GET'
       - pattern: '$_POST'
@@ -111,6 +112,11 @@ rules:
           - metavariable-regex:
               metavariable: '$C'
               regex: '^PATHINFO_(FILENAME|BASENAME|EXTENSION)$'
+      - patterns:
+          - pattern: '$FN(...)'
+          - metavariable-regex:
+              metavariable: '$FN'
+              regex: '^\\?(finfo_buffer|finfo_file|mime_content_type)$'
       - pattern: '$_FILES[$K][''tmp_name'']'
       - pattern: '$_FILES[$K][''tmp_name''][$I]'
     pattern-sinks:

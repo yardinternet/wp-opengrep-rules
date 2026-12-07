@@ -48,3 +48,12 @@ class SearchController {
         Vacancy::query()->where(function ($q) use ($request) { $q->where('a', $request->input('a')); })->get();
     }
 }
+class ReportController {
+    public function index(Request $request) {
+        return $this->sorted($request->input('sort'));
+    }
+    private function sorted($column) {
+        // ruleid: laravel-sql-injection
+        return DB::select("SELECT * FROM reports ORDER BY $column");
+    }
+}

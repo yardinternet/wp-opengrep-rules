@@ -24,3 +24,16 @@ function maintenance() {
     // ok: request-uri-substring-access-check
     if (stripos($_SERVER['HTTP_USER_AGENT'], 'bot') !== false) { return; }
 }
+class Shroud {
+    private function uri() {
+        return $_SERVER['REQUEST_URI'];
+    }
+    public function isExcluded() {
+        // ruleid: request-uri-substring-access-check
+        return str_contains($this->uri(), '/wp-json/');
+    }
+    public function isExcludedPath() {
+        // ok: request-uri-substring-access-check
+        return str_starts_with(wp_parse_url($this->uri(), PHP_URL_PATH), '/wp-json/');
+    }
+}

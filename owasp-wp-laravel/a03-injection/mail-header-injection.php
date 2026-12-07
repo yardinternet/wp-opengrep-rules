@@ -32,3 +32,13 @@ class ContactController {
         wp_mail($this->to, 'Contact', 'x', 'Reply-To: ' . (is_email($other) ? $from : ''));
     }
 }
+class Contact {
+    public function submit() {
+        $this->notify($_POST['email']);
+        $this->notify(sanitize_email($_POST['email']));
+    }
+    private function notify($from) {
+        // ruleid: mail-header-injection
+        wp_mail(get_option('admin_email'), 'Contact', 'Hi', ['Reply-To: ' . $from]);
+    }
+}

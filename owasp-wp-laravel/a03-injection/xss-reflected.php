@@ -42,6 +42,36 @@ class SearchController {
         return response(view('search', ['q' => $request->query('q')]));
     }
 }
+class SettingsPage {
+    private $active_tab;
+    public function __construct() {
+        $this->active_tab = $_REQUEST['tab'] ?? 'general';
+    }
+    public function screen() {
+        $this->form($this->active_tab);
+        $this->form_escaped($this->active_tab);
+    }
+    private function form(string $current_tab) {
+        // ruleid: xss-reflected
+        echo '<input type="hidden" name="tab" value="' . $current_tab . '">';
+    }
+    private function form_escaped(string $current_tab) {
+        // ok: xss-reflected
+        echo '<input type="hidden" name="tab" value="' . esc_attr($current_tab) . '">';
+    }
+    private function term() {
+        return $_GET['s'] ?? '';
+    }
+    private function clean($value) {
+        return esc_html($value);
+    }
+    public function results() {
+        // ruleid: xss-reflected
+        echo '<h2>' . $this->term() . '</h2>';
+        // ok: xss-reflected
+        echo '<h2>' . $this->clean($this->term()) . '</h2>';
+    }
+}
 ?>
 <!-- ruleid: xss-reflected -->
 <input value="<?= $_GET['s'] ?>">

@@ -78,7 +78,19 @@ saying why, rather than bending the rule.
   callback must accept that form.
 - `$C::$M(...)` also matches instance calls `$o->m()`; add a `pattern-regex` requiring `::` when
   you need static calls only.
-- Taint is intra-file. A check done by a caller in another file is not seen.
+- Taint never crosses files. A check done by a caller in another file is not seen.
+- Most taint rules set `taint_intrafile` (`INTRAFILE` in `common.py`; see the comment there for the
+  rules that leave it off and why): taint then flows through getters, helper arguments and return
+  values within the file, and a helper that escapes is seen as escaping. Give such a rule at least
+  one cross-function `ruleid` case, and confirm it needs the option: `opengrep test
+  --disable-intrafile <folder>` must report it as missed.
+- With `taint_intrafile`, an unqualified call `foo()` inside a class that also has a method `foo()`
+  is analysed as a call to that method (a WordPress hook callback named after its hook). Don't
+  reshape rules around it; treat such traces as false positives.
+- With `taint_intrafile`, mutually recursive methods that pass `$request` along (REST controllers'
+  `prepare_item_for_response`) can make a rule time out on that file. Before enabling it on another
+  rule, scan real code and look for `Timeout` errors; three timeouts on a file make opengrep skip the
+  file for every rule.
 - `pattern-inside`/`pattern-not-inside` on a whole-file pattern makes an exclusion global; scope
   exclusions to the enclosing function or class.
 - `opengrep test` takes one folder per run (`check.sh` loops over them).

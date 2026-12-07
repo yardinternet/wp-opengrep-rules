@@ -17,3 +17,12 @@ echo '<a href="' . remove_query_arg('filter', home_url('/vacatures/')) . '">Rese
 $redirect = add_query_arg('updated', 1);
 // ok: wp-add-query-arg-xss
 wp_safe_redirect($redirect);
+function pagination_url() {
+    return add_query_arg('paged', 2);
+}
+function pagination() {
+    // ruleid: wp-add-query-arg-xss
+    echo '<a href="' . pagination_url() . '">Next</a>';
+    // ok: wp-add-query-arg-xss
+    echo '<a href="' . esc_url(pagination_url()) . '">Next</a>';
+}

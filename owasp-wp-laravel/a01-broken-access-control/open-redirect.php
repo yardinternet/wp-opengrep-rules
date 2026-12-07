@@ -53,3 +53,21 @@ function rest_cb(WP_REST_Request $request) {
     header('Content-Disposition: attachment; filename=' . $_GET['f']);
     exit;
 }
+class ReturnUrl {
+    private function target() {
+        return $_GET['return_to'] ?? home_url();
+    }
+    public function go() {
+        // ruleid: open-redirect
+        wp_redirect($this->target());
+        exit;
+    }
+    public function go_safe() {
+        // ok: open-redirect
+        wp_redirect($this->validated($this->target()));
+        exit;
+    }
+    private function validated($url) {
+        return wp_validate_redirect($url, home_url());
+    }
+}

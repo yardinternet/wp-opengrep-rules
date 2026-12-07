@@ -28,3 +28,14 @@ class DocumentController {
         $ext = $upload->extension();
     }
 }
+class Upload {
+    public function handle() {
+        $this->validate($_FILES['document']);
+    }
+    private function validate(array $file) {
+        // ruleid: file-upload-client-mime-trusted
+        if ($file['type'] !== 'application/pdf') {
+            wp_die('PDF only');
+        }
+    }
+}

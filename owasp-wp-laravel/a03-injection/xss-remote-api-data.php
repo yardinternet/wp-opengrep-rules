@@ -32,3 +32,28 @@ class AgendaBlock {
         echo '<h2>' . $title . '</h2>';
     }
 }
+class ApiClient {
+    public function fetch($url) {
+        $result = json_decode(wp_remote_retrieve_body(wp_remote_get($url)), true);
+        // ok: xss-remote-api-data
+        return $result;
+    }
+    private function parseHeaders($raw) {
+        $result = [];
+        foreach (explode("\n", $raw) as $line) {
+            $result[] = trim($line);
+        }
+        // ok: xss-remote-api-data
+        return $result;
+    }
+    public function headers($ch) {
+        return $this->parseHeaders(curl_exec($ch));
+    }
+    public function renderTitle($url) {
+        $this->title($this->fetch($url));
+    }
+    private function title($item) {
+        // ruleid: xss-remote-api-data
+        echo '<h2>' . $item['title'] . '</h2>';
+    }
+}

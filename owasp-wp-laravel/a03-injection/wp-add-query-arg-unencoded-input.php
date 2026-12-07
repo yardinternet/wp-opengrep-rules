@@ -26,3 +26,26 @@ function search_link($attributes) {
     // ruleid: wp-add-query-arg-unencoded-input
     return add_query_arg('category', $attributes['category'], home_url('/zoeken/'));
 }
+class ZaakController {
+    public function handle() {
+        $identification = get_query_var('zaak_identification');
+        $this->validateZaak($identification);
+        $this->validateZaak(rawurlencode($identification));
+    }
+    private function validateZaak($zaakIdentification) {
+        $filter = new ZakenFilter();
+        // ruleid: wp-add-query-arg-unencoded-input
+        $filter->add('identificatie', $zaakIdentification);
+        $filter->byBsn(resolve('digid.current_user_bsn'));
+    }
+    private function zaaktypeUrls(array $attributes) {
+        return array_map(fn ($zaaktype) => $zaaktype->url, $this->client->zaaktypen()->all());
+    }
+    public function block(array $attributes) {
+        $filter = new ZakenFilter();
+        foreach ($this->zaaktypeUrls($attributes) as $zaaktype) {
+            // ok: wp-add-query-arg-unencoded-input
+            $filter->add('zaaktype', $zaaktype);
+        }
+    }
+}

@@ -14,6 +14,7 @@ add(CAT, "file-upload-client-mime-trusted", "WARNING",
     "wp_check_filetype_and_ext() / finfo on the file contents, and use the 'mimes' validation rule in "
     "Laravel.",
     {"mode": "taint",
+     "options": INTRAFILE,
      "pattern-sources": [P("$_FILES"), P("$R->file(...)"), P("$R->allFiles()"), P("$R->get_file_params()")],
      "pattern-sinks": [
          FOCUS("$F['type']", "$F"),
@@ -48,6 +49,17 @@ class DocumentController {
         $real = $upload->getMimeType();
         // ok: file-upload-client-mime-trusted
         $ext = $upload->extension();
+    }
+}
+class Upload {
+    public function handle() {
+        $this->validate($_FILES['document']);
+    }
+    private function validate(array $file) {
+        // ruleid: file-upload-client-mime-trusted
+        if ($file['type'] !== 'application/pdf') {
+            wp_die('PDF only');
+        }
     }
 }
 """)
@@ -677,7 +689,7 @@ add(CAT, "php-object-injection", "ERROR",
     "Carbon, Illuminate, ...) this is remote code execution. Use json_decode(), or unserialize($x, "
     "['allowed_classes' => false]).",
     {"mode": "taint",
-     "options": TAINT_OPTIONS,
+     "options": {**TAINT_OPTIONS, **INTRAFILE},
      "pattern-sources": SRC_WEB + SRC_REMOTE + [FN("openssl_decrypt", "sodium_crypto_secretbox_open")],
      "pattern-sanitizers": SAN_NUM,
      "pattern-sinks": [
@@ -729,6 +741,15 @@ class WizardController {
     public function restore(Request $request) {
         // ruleid: php-object-injection
         $wizard = unserialize($request->input('wizard'));
+    }
+}
+class SessionStore {
+    public function restore() {
+        return $this->decode($_COOKIE['myplugin_session'] ?? '');
+    }
+    private function decode($payload) {
+        // ruleid: php-object-injection
+        return maybe_unserialize(base64_decode($payload));
     }
 }
 """, conf="HIGH", impact="HIGH")
@@ -789,6 +810,7 @@ add(CAT, "mass-assignment", "WARNING",
     "user_pass, is_admin, foreign keys. Pass only an explicit allow-list ($request->only([...]), "
     "validated(), wp_array_slice_assoc()).",
     {"mode": "taint",
+     "options": INTRAFILE,
      "pattern-sources": [
          PS(P("$R->$M()"), R("$R", LARAVEL_REQ), R("$M", r"^(all|input|post|json|query)$")),
          P("Request::all()"),
@@ -847,6 +869,17 @@ function log_submission(WP_REST_Request $request) {
     global $wpdb;
     // ruleid: mass-assignment
     $wpdb->insert($wpdb->prefix . 'owc_submissions', $request->get_json_params());
+}
+class Profile {
+    public function save() {
+        $this->store($_POST);
+        $this->store(wp_array_slice_assoc($_POST, ['first_name', 'last_name']));
+    }
+    private function store(array $data) {
+        $data['ID'] = get_current_user_id();
+        // ruleid: mass-assignment
+        wp_update_user($data);
+    }
 }
 """)
 

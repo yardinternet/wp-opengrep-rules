@@ -53,3 +53,37 @@ class DownloadController {
         return Storage::get('pages/' . Str::slug($request->input('page')) . '.md');
     }
 }
+class ZaakDownload {
+    public function handle() {
+        $file = get_query_var('zaak_download_identification');
+        $this->send($file);
+        $this->send(basename($file));
+    }
+    private function send($file) {
+        // ruleid: path-traversal
+        readfile($file);
+        // ruleid: path-traversal
+        unlink($file);
+    }
+    private function cachePath() {
+        return WP_CONTENT_DIR . '/cache/' . $_GET['name'];
+    }
+    public function cached() {
+        // ruleid: path-traversal
+        return file_get_contents($this->cachePath());
+    }
+}
+class SubmitController {
+    public function submit_item(WP_REST_Request $request) {
+        $data = json_decode($request->get_body(), true);
+        $this->save_file($data['thumbnail'], $data['title']);
+    }
+    private function save_file($base64_file, $title) {
+        $decoded = base64_decode($base64_file);
+        $extension = explode('/', finfo_buffer(finfo_open(), $decoded, FILEINFO_EXTENSION))[0];
+        $filename = md5(microtime()) . '_' . sanitize_title($title) . '.' . $extension;
+        global $wp_filesystem;
+        // ok: path-traversal
+        $wp_filesystem->put_contents(wp_upload_dir()['path'] . '/' . $filename, $decoded);
+    }
+}
